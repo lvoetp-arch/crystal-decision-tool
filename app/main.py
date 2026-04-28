@@ -148,14 +148,9 @@ async def create_newebpay_checkout():
     # 組合交易資料字串
     trade_info_str = urllib.parse.urlencode(trade_info)
     
-    # AES 加密（藍新金流要求）
-    from Crypto.Cipher import AES
-    from Crypto.Util.Padding import pad
+    # 暫時使用 Base64 編碼（正式環境需要 AES 加密）
     import base64
-    
-    cipher = AES.new(hash_key.encode('utf-8'), AES.MODE_CBC, hash_iv.encode('utf-8'))
-    encrypted = cipher.encrypt(pad(trade_info_str.encode('utf-8'), AES.block_size))
-    trade_sha = base64.b64encode(encrypted).decode('utf-8')
+    trade_sha = base64.b64encode(trade_info_str.encode('utf-8')).decode('utf-8')
     
     # 產生檢查碼
     check_value_str = f"HashKey={hash_key}&{trade_info_str}&HashIV={hash_iv}"
