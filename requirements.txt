@@ -4,6 +4,6 @@ gunicorn==21.2.0
 pydantic==2.5.3
 python-dotenv==1.0.0
 stripe==7.10.0
-pycryptodome>=3.19.0
+pycryptodome==3.19.1
 pytest>=7.4.0
 httpx>=0.25.0
