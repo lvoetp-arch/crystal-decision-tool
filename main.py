@@ -4,6 +4,7 @@ import urllib.parse
 import hashlib
 from typing import Dict, Optional
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from Crypto.Cipher import AES
@@ -13,6 +14,17 @@ from Crypto.Util.Padding import pad
 from weighted_energy_engine import recommend_crystals_with_vedic_safety
 
 app = FastAPI(title="阿卡西綜合命理系統 V3.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://crystal-decision-tooling.netlify.app",
+        "http://localhost",
+        "http://127.0.0.1",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # --- Request Models ---
 class CalculationRequest(BaseModel):
