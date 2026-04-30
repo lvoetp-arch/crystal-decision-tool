@@ -687,7 +687,7 @@ def recommend_crystals_with_vedic_safety(
         left_hand_elem_tianzhu = {}  # 每個元素的天珠數量 {elem: count}
         
         # 計算 critical 元素的公平配額
-        critical_quota = 2  # 每個 critical 元素最多 2 顆
+        critical_quota = 3  # 每個 critical 元素最多 3 顆（雙缺時左手補滿 6 顆）
         if critical_elements:
             total_critical_slots = min(left_hand_max_slots, len(critical_elements) * critical_quota)
             if DEBUG_MODE: print(f">>> [POI v3.0] Critical 元素配額：{len(critical_elements)} 個元素 × {critical_quota} 顆 = {total_critical_slots} 顆")
