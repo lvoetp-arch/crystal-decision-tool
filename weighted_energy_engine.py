@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 能量平衡引擎 v3.0 - Universal Energy Arbitrator
 整合八字、吠陀占星、人類圖、脈輪的晶石推薦系統
@@ -9,6 +9,11 @@ from typing import Dict, List, Tuple, Optional
 from crystal_database import CRYSTAL_PROPERTIES, NAVAGRAHA_MAPPING, analyze_element_balance
 from vedic_calculator import check_planet_combustion, check_planet_affliction
 from resonance_calculator import map_to_chakra
+
+# ========== DEBUG 開關 ==========
+# True: 顯示詳細追蹤（開發/測試）
+# False: 關閉 debug 輸出（生產環境）
+DEBUG_MODE = False
 
 
 def recommend_crystals_with_vedic_safety(
@@ -89,17 +94,17 @@ def recommend_crystals_with_vedic_safety(
         POI_MODE = True
         worst_pair = max(dual_excess, key=lambda x: x[2])
         POI_TRIGGER_REASON = f"{worst_pair[0]}+{worst_pair[1]} = {worst_pair[2]:.1f}% > 60%"
-        print(f">>> [🚨 POI Protocol] 壓力溢位中斷啟動！{POI_TRIGGER_REASON}")
+        if DEBUG_MODE: print(f">>> [🚨 POI Protocol] 壓力溢位中斷啟動！{POI_TRIGGER_REASON}")
     
     if not POI_MODE and critical_excess_elements:
         worst_single = max(critical_excess_elements, key=lambda e: wuxing_percentages[e])
         POI_MODE = True
         POI_TRIGGER_REASON = f"{worst_single} = {wuxing_percentages[worst_single]:.1f}% > 35%"
     
-    print(f">>> [Universal Arbitrator v3.1] 過旺(>35%): {critical_excess_elements}")
-    print(f">>> [Universal Arbitrator v3.1] 旺(25-35%): {[e for e in excess_elements if e not in critical_excess_elements]}")
-    print(f">>> [Universal Arbitrator v3.1] 雙元素壟斷(>60%): {dual_excess}")
-    print(f">>> [Universal Arbitrator v3.1] DRAIN_MODE = {DRAIN_MODE}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator v3.1] 過旺(>35%): {critical_excess_elements}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator v3.1] 旺(25-35%): {[e for e in excess_elements if e not in critical_excess_elements]}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator v3.1] 雙元素壟斷(>60%): {dual_excess}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator v3.1] DRAIN_MODE = {DRAIN_MODE}")
     
     # ========== 三級缺失軌制判定（v3.1）==========
     # 極缺（強制補）: 0-7% / 缺（補）: 7-15% / 輕微（不處理）: 15-25%
@@ -112,7 +117,7 @@ def recommend_crystals_with_vedic_safety(
         elif percentage < 25.0:
             lacking_tiers[element] = 'minor'     # 輕微（不處理）
     lacking_elements = list(lacking_tiers.keys())
-    print(f">>> [晶石推薦 v3.1] 缺失軌制: {lacking_tiers}")
+    if DEBUG_MODE: print(f">>> [晶石推薦 v3.1] 缺失軌制: {lacking_tiers}")
     
     # 五行相生相剋關係（標準對照表）
     WUXING_RELATIONS = {
@@ -287,7 +292,7 @@ def recommend_crystals_with_vedic_safety(
         if len(vedic_planets) > 1 and vedic_planet != vedic_planets[0]:
             blocked = vedic_planets[0]
             candidate['reason'] += f" | ⚡ 旁路協議：{blocked}端口受損，切換至{vedic_planet}行星路徑"
-            print(f">>> [旁路協議] {crystal_name}：{blocked}→{vedic_planet}")
+            if DEBUG_MODE: print(f">>> [旁路協議] {crystal_name}：{blocked}→{vedic_planet}")
 
         # Cazimi（太陽心臟）→ 強烈推薦
         if planet_status == 'cazimi':
@@ -419,12 +424,12 @@ def recommend_crystals_with_vedic_safety(
                 'is_bypass': True
             })
             safe_elements_in_pool.add(critical_elem)
-            print(f">>> [緊急繞過] {critical_elem}缺失，繞過{blocked_planets}，使用 {crystal_name}({bypass_planet})")
+            if DEBUG_MODE: print(f">>> [緊急繞過] {critical_elem}缺失，繞過{blocked_planets}，使用 {crystal_name}({bypass_planet})")
             bypass_found = True
             break
 
         if not bypass_found:
-            print(f">>> [緊急繞過] {critical_elem}缺失，但資料庫無替代晶石，建議擴充晶石資料庫")
+            if DEBUG_MODE: print(f">>> [緊急繞過] {critical_elem}缺失，但資料庫無替代晶石，建議擴充晶石資料庫")
 
     safe_candidates.extend(bypassed_crystals)
     safe_candidates.sort(key=lambda x: x['score'], reverse=True)
@@ -471,7 +476,7 @@ def recommend_crystals_with_vedic_safety(
                 extreme_excess_elements.append(mother)
             if child not in extreme_excess_elements:
                 extreme_excess_elements.append(child)
-            print(f">>> [POI v3.0] 🔥🔥 連環過旺（焦土政策）：{mother}({mother_pct:.1f}%) → {child}({child_pct:.1f}%) = {total_pct:.1f}% > 80%")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔥🔥 連環過旺（焦土政策）：{mother}({mother_pct:.1f}%) → {child}({child_pct:.1f}%) = {total_pct:.1f}% > 80%")
     
     if DRAIN_MODE:
         for excess_elem in excess_elements:
@@ -480,7 +485,7 @@ def recommend_crystals_with_vedic_safety(
             # 🔥 極端過旺協議：>70% 時，強制同時開啟「洩」與「克」雙路徑
             is_extreme = excess_elem in extreme_excess_elements
             if is_extreme:
-                print(f">>> [POI v3.0] 🔥 極端過旺協議：{excess_elem} ({wuxing_percentages.get(excess_elem, 0):.1f}% > 70%)，開啟雙路徑（洩+克）")
+                if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 極端過旺協議：{excess_elem} ({wuxing_percentages.get(excess_elem, 0):.1f}% > 70%)，開啟雙路徑（洩+克）")
             
             for method_type, drain_elem in drain_methods.items():
                 if not drain_elem:
@@ -488,7 +493,7 @@ def recommend_crystals_with_vedic_safety(
                 
                 # 🔥 關鍵修正：過旺元素不能用來導流其他過旺元素
                 if drain_elem in excess_elements:
-                    print(f">>> [Universal Arbitrator] 跳過 {drain_elem}（本身過旺 {wuxing_percentages.get(drain_elem, 0):.1f}%），不能用來導流 {excess_elem}")
+                    if DEBUG_MODE: print(f">>> [Universal Arbitrator] 跳過 {drain_elem}（本身過旺 {wuxing_percentages.get(drain_elem, 0):.1f}%），不能用來導流 {excess_elem}")
                     continue
                     
                 if drain_elem not in drain_pool:
@@ -515,7 +520,7 @@ def recommend_crystals_with_vedic_safety(
         for elem in drain_pool:
             drain_pool[elem].sort(key=lambda x: x['score'], reverse=True)
     
-    print(f">>> [Universal Arbitrator] 導流池建立完成: {list(drain_pool.keys())}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator] 導流池建立完成: {list(drain_pool.keys())}")
     
     drain_only = [e for e in drain_pool.keys() if e not in lacking_tiers]
     
@@ -558,11 +563,11 @@ def recommend_crystals_with_vedic_safety(
     
     if POI_MODE:
         # ========== POI 協議：強制右手導流 ==========
-        print(f">>> [🚨 POI Protocol] 壓力溢位中斷啟動！{POI_TRIGGER_REASON}")
-        print(f">>> [🚨 POI Protocol] Slot 1 強制分配右手導流，無視星級限制")
+        if DEBUG_MODE: print(f">>> [🚨 POI Protocol] 壓力溢位中斷啟動！{POI_TRIGGER_REASON}")
+        if DEBUG_MODE: print(f">>> [🚨 POI Protocol] Slot 1 強制分配右手導流，無視星級限制")
         
         if not drain_pool:
-            print(f">>> [🚨 POI Protocol] ⚠️ 警告：導流池為空，無法執行 POI 協議！")
+            if DEBUG_MODE: print(f">>> [🚨 POI Protocol] ⚠️ 警告：導流池為空，無法執行 POI 協議！")
         else:
             best_drain = None
             best_score = 0
@@ -576,10 +581,10 @@ def recommend_crystals_with_vedic_safety(
                 primary = best_drain
                 primary_role = 'drain'
                 primary_is_poi_drain = True
-                print(f">>> [🚨 POI Protocol] Slot 1 鎖定導流晶石: {primary['name']} ({primary['method']}→{primary['target']}) | 強制右手")
+                if DEBUG_MODE: print(f">>> [🚨 POI Protocol] Slot 1 鎖定導流晶石: {primary['name']} ({primary['method']}→{primary['target']}) | 強制右手")
     
     elif DRAIN_MODE and drain_pool:
-        print(f">>> [Universal Arbitrator] DRAIN_MODE 啟動，Slot 1 優先導流")
+        if DEBUG_MODE: print(f">>> [Universal Arbitrator] DRAIN_MODE 啟動，Slot 1 優先導流")
         best_drain = None
         best_score = 0
         
@@ -591,10 +596,10 @@ def recommend_crystals_with_vedic_safety(
         if best_drain:
             primary = best_drain
             primary_role = 'drain'
-            print(f">>> [Universal Arbitrator] Slot 1 選擇導流晶石: {primary['name']} ({primary['method']}→{primary['target']})")
+            if DEBUG_MODE: print(f">>> [Universal Arbitrator] Slot 1 選擇導流晶石: {primary['name']} ({primary['method']}→{primary['target']})")
     
     if not primary:
-        print(f">>> [Universal Arbitrator] 退回補給模式，Slot 1 選擇補缺晶石")
+        if DEBUG_MODE: print(f">>> [Universal Arbitrator] 退回補給模式，Slot 1 選擇補缺晶石")
         primary = safe_candidates[0] if safe_candidates else None
         primary_role = 'fill'
     
@@ -609,7 +614,7 @@ def recommend_crystals_with_vedic_safety(
     used_names = {primary['name']} if primary else set()
     
     if POI_MODE:
-        print(f">>> [🚨 POI Protocol] 啟動分組推薦系統 v3.0")
+        if DEBUG_MODE: print(f">>> [🚨 POI Protocol] 啟動分組推薦系統 v3.0")
         
         # ========== Step 1：收集所有需要補給的元素（極缺 + 缺）==========
         supply_elements = []
@@ -619,7 +624,7 @@ def recommend_crystals_with_vedic_safety(
         
         # 按缺失程度排序（極缺優先，同級按百分比升序）
         supply_elements.sort(key=lambda x: (0 if x[1] == 'critical' else 1, x[2]))
-        print(f">>> [POI v2.0] 需要補給的元素：{[(e, f'{p:.1f}%') for e, _, p in supply_elements]}")
+        if DEBUG_MODE: print(f">>> [POI v2.0] 需要補給的元素：{[(e, f'{p:.1f}%') for e, _, p in supply_elements]}")
         
         # ========== Step 1.5：識別左手 Veto 清單（含生存特赦）==========
         left_hand_veto = set()
@@ -629,7 +634,7 @@ def recommend_crystals_with_vedic_safety(
         for elem, tier in lacking_tiers.items():
             if tier == 'critical':
                 survival_amnesty.add(elem)
-                print(f">>> [POI v3.0] 🛡️ 生存特赦：{elem} ({wuxing_percentages.get(elem, 0):.1f}% < 7%) 豁免所有 Veto")
+                if DEBUG_MODE: print(f">>> [POI v3.0] 🛡️ 生存特赦：{elem} ({wuxing_percentages.get(elem, 0):.1f}% < 7%) 豁免所有 Veto")
         
         # Veto 1：克制工具（Control Tool）- 但排除生存特赦
         for elem in drain_pool.keys():
@@ -638,7 +643,7 @@ def recommend_crystals_with_vedic_safety(
             for crystal in drain_pool[elem]:
                 if crystal['method'] == '克':
                     left_hand_veto.add(elem)
-                    print(f">>> [POI v3.0] 🔒 Veto-1 克制工具：{elem}（左手禁止補給）")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 🔒 Veto-1 克制工具：{elem}（左手禁止補給）")
                     break
         
         # Veto 2：資敵行為（Feeding the Enemy）- 但排除生存特赦
@@ -649,20 +654,20 @@ def recommend_crystals_with_vedic_safety(
                     continue  # 生存特赦，跳過
                 if relations.get('生') == excess_elem:
                     left_hand_veto.add(elem)
-                    print(f">>> [POI v3.0] 🚫 Veto-2 資敵行為：{elem}生{excess_elem}（過旺 {wuxing_percentages.get(excess_elem, 0):.1f}%），左手禁止補給")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 🚫 Veto-2 資敵行為：{elem}生{excess_elem}（過旺 {wuxing_percentages.get(excess_elem, 0):.1f}%），左手禁止補給")
         
-        print(f">>> [POI v3.0] 左手 Veto 清單：{list(left_hand_veto)}")
-        print(f">>> [POI v3.0] 生存特赦清單：{list(survival_amnesty)}")
+        if DEBUG_MODE: print(f">>> [POI v3.0] 左手 Veto 清單：{list(left_hand_veto)}")
+        if DEBUG_MODE: print(f">>> [POI v3.0] 生存特赦清單：{list(survival_amnesty)}")
         
         # ========== Step 2：左手補給組（Round-Robin + 生存特赦 + 焦土政策）==========
-        # 🔥 焦土政策：連環過旺時，左手名額減少，僅保留給 Critical 元素
+        # 🔥 焦土政策：連環過旺時，Lacking 元素暫停補給，但左手仍建立 6 顆
         is_scorched_earth = len(chain_excess_pairs) > 0
-        left_hand_max_slots = 4 if is_scorched_earth else 6  # 焦土政策：最多 4 顆
+        left_hand_max_slots = 6  # 永遠建立 6 顆，讓客人自由選擇
         
         if is_scorched_earth:
-            print(f">>> [POI v3.0] 🔥🔥 焦土政策啟動：連環過旺 {chain_excess_pairs}，左手名額減少至 {left_hand_max_slots} 顆")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔥🔥 焦土政策啟動：連環過旺 {chain_excess_pairs}，Lacking 元素暫停補給")
         else:
-            print(f">>> [POI v3.0] 建立左手補給組（目標：6 顆，Critical 優先平分，Lacking 次之平分）")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 建立左手補給組（目標：6 顆，Critical 優先平分，Lacking 次之平分）")
         
         left_hand_elements_used = {}  # 記錄左手已使用的元素及數量 {elem: count}
         
@@ -670,11 +675,11 @@ def recommend_crystals_with_vedic_safety(
         critical_elements = [(e, t, p) for e, t, p in supply_elements if t == 'critical' and e not in left_hand_veto]
         lacking_elements = [(e, t, p) for e, t, p in supply_elements if t == 'lacking' and e not in left_hand_veto]
         
-        print(f">>> [POI v3.0] Critical 元素（含生存特赦）: {[e for e, _, _ in critical_elements]}")
+        if DEBUG_MODE: print(f">>> [POI v3.0] Critical 元素（含生存特赦）: {[e for e, _, _ in critical_elements]}")
         if not is_scorched_earth:
-            print(f">>> [POI v3.0] Lacking 元素（已排除 Veto）: {[e for e, _, _ in lacking_elements]}")
+            if DEBUG_MODE: print(f">>> [POI v3.0] Lacking 元素（已排除 Veto）: {[e for e, _, _ in lacking_elements]}")
         else:
-            print(f">>> [POI v3.0] 🔥 焦土政策：Lacking 元素暫停補給，減少系統熱量")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 焦土政策：Lacking 元素暫停補給，減少系統熱量")
         
         # 🔥 Phase 1：優先補給 critical 元素（公平分配，每個最多 2 顆）
         round_robin_index = 0
@@ -685,14 +690,14 @@ def recommend_crystals_with_vedic_safety(
         critical_quota = 2  # 每個 critical 元素最多 2 顆
         if critical_elements:
             total_critical_slots = min(left_hand_max_slots, len(critical_elements) * critical_quota)
-            print(f">>> [POI v3.0] Critical 元素配額：{len(critical_elements)} 個元素 × {critical_quota} 顆 = {total_critical_slots} 顆")
+            if DEBUG_MODE: print(f">>> [POI v3.0] Critical 元素配額：{len(critical_elements)} 個元素 × {critical_quota} 顆 = {total_critical_slots} 顆")
         
         while len(left_hand_crystals) < left_hand_max_slots and critical_elements:
             elem, tier, pct = critical_elements[round_robin_index % len(critical_elements)]
             
             # 🔥 Overactive Block：左手絕對禁止補給任何 >35% 的元素（除非生存特赦）
             if elem in excess_elements and elem not in survival_amnesty:
-                print(f">>> [POI v3.0] ⛔ Overactive Block：{elem} 過旺 ({pct:.1f}% > 35%)，左手禁止補給")
+                if DEBUG_MODE: print(f">>> [POI v3.0] ⛔ Overactive Block：{elem} 過旺 ({pct:.1f}% > 35%)，左手禁止補給")
                 critical_elements.remove((elem, tier, pct))
                 continue
             
@@ -737,11 +742,11 @@ def recommend_crystals_with_vedic_safety(
                 if is_tianzhu:
                     left_hand_tianzhu_count += 1
                     left_hand_elem_tianzhu[elem] = left_hand_elem_tianzhu.get(elem, 0) + 1
-                    print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota}) 🔮天珠 {left_hand_tianzhu_count}/2")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota}) 🔮天珠 {left_hand_tianzhu_count}/2")
                 else:
-                    print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota})")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota})")
             else:
-                print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選（天珠配額已滿或無候選）")
+                if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選（天珠配額已滿或無候選）")
                 # 從清單移除無法補給的元素
                 critical_elements.remove((elem, tier, pct))
                 continue
@@ -756,7 +761,7 @@ def recommend_crystals_with_vedic_safety(
         if not is_scorched_earth and len(left_hand_crystals) < 6 and lacking_elements:
             remaining_slots = 6 - len(left_hand_crystals)
             lacking_quota = max(1, remaining_slots // len(lacking_elements))  # 每個 lacking 元素的配額
-            print(f">>> [POI v3.0] Critical 元素已補完，開始補給 Lacking 元素（剩餘 {remaining_slots} 顆，{len(lacking_elements)} 個元素，每個 {lacking_quota} 顆）")
+            if DEBUG_MODE: print(f">>> [POI v3.0] Critical 元素已補完，開始補給 Lacking 元素（剩餘 {remaining_slots} 顆，{len(lacking_elements)} 個元素，每個 {lacking_quota} 顆）")
             
             round_robin_index = 0
             while len(left_hand_crystals) < 6 and lacking_elements:
@@ -764,7 +769,7 @@ def recommend_crystals_with_vedic_safety(
                 
                 # Overactive Block
                 if elem in excess_elements:
-                    print(f">>> [POI v3.0] ⛔ Overactive Block：{elem} 過旺，左手禁止補給")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] ⛔ Overactive Block：{elem} 過旺，左手禁止補給")
                     lacking_elements.remove((elem, tier, pct))
                     continue
                 
@@ -804,9 +809,9 @@ def recommend_crystals_with_vedic_safety(
                     if is_tianzhu:
                         left_hand_tianzhu_count += 1
                         left_hand_elem_tianzhu[elem] = left_hand_elem_tianzhu.get(elem, 0) + 1
-                        print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{lacking_quota}) 🔮天珠 {left_hand_tianzhu_count}/2")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{lacking_quota}) 🔮天珠 {left_hand_tianzhu_count}/2")
                     else:
-                        print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{lacking_quota})")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{lacking_quota})")
                 else:
                     lacking_elements.remove((elem, tier, pct))
                     continue
@@ -815,17 +820,17 @@ def recommend_crystals_with_vedic_safety(
                 if round_robin_index > len(lacking_elements) * 10:
                     break
         
-        print(f">>> [POI v3.0] 左手補給組已建立：{len(left_hand_crystals)} 顆，元素分布：{dict((e, sum(1 for c in left_hand_crystals if c['props']['element'] == e)) for e in left_hand_elements_used)}")
+        if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給組已建立：{len(left_hand_crystals)} 顆，元素分布：{dict((e, sum(1 for c in left_hand_crystals if c['props']['element'] == e)) for e in left_hand_elements_used)}")
         
         # ========== Step 3：右手導流組（Tool Unlock + 極端過旺雙路徑）==========
-        print(f">>> [POI v3.0] 建立右手導流組（目標：6 顆，極端過旺時洩+克各半）")
+        if DEBUG_MODE: print(f">>> [POI v3.0] 建立右手導流組（目標：6 顆，極端過旺時洩+克各半）")
         
         # 🔥 檢查是否有極端過旺元素（包含連環過旺）
         extreme_excess = extreme_excess_elements  # 使用全局判定的極端過旺清單
         
         if chain_excess_pairs:
             # 🔥🔥 連環過旺雙模導流：針對母子元素分別導流
-            print(f">>> [POI v3.0] 🔥🔥 連環過旺雙模導流：{chain_excess_pairs}")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔥🔥 連環過旺雙模導流：{chain_excess_pairs}")
             
             right_hand_tianzhu_count = 0
             right_hand_elem_tianzhu = {}
@@ -833,7 +838,7 @@ def recommend_crystals_with_vedic_safety(
             
             # 針對每個連環過旺對，分別導流母和子
             for mother, child, total_pct in chain_excess_pairs:
-                print(f">>> [POI v3.0] 🔥 處理連環過旺：{mother}({wuxing_percentages.get(mother, 0):.1f}%) → {child}({wuxing_percentages.get(child, 0):.1f}%)")
+                if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 處理連環過旺：{mother}({wuxing_percentages.get(mother, 0):.1f}%) → {child}({wuxing_percentages.get(child, 0):.1f}%)")
                 
                 # 1. 克母元素（3顆）
                 mother_ke_crystals = []
@@ -842,7 +847,7 @@ def recommend_crystals_with_vedic_safety(
                         if crystal['target'] == mother and crystal['method'] == '克':
                             mother_ke_crystals.append(crystal)
                 
-                print(f">>> [POI v3.0] 🔥 克制母元素 {mother}：需要 3 顆")
+                if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 克制母元素 {mother}：需要 3 顆")
                 for crystal in mother_ke_crystals[:6]:
                     if len(right_hand_crystals) >= 6:
                         break
@@ -867,9 +872,9 @@ def recommend_crystals_with_vedic_safety(
                     if is_tianzhu:
                         right_hand_tianzhu_count += 1
                         right_hand_elem_tianzhu[elem] = right_hand_elem_tianzhu.get(elem, 0) + 1
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
                     else:
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
                     
                     # 克母元素最多3顆
                     if sum(1 for c in right_hand_crystals if c.get('target') == mother and c.get('method') == '克') >= 3:
@@ -882,7 +887,7 @@ def recommend_crystals_with_vedic_safety(
                         if crystal['target'] == child and crystal['method'] == '洩':
                             child_xie_crystals.append(crystal)
                 
-                print(f">>> [POI v3.0] 🔥 洩制子元素 {child}：需要 3 顆")
+                if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 洩制子元素 {child}：需要 3 顆")
                 for crystal in child_xie_crystals[:6]:
                     if len(right_hand_crystals) >= 6:
                         break
@@ -907,9 +912,9 @@ def recommend_crystals_with_vedic_safety(
                     if is_tianzhu:
                         right_hand_tianzhu_count += 1
                         right_hand_elem_tianzhu[elem] = right_hand_elem_tianzhu.get(elem, 0) + 1
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
                     else:
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
                     
                     # 洩子元素最多3顆
                     if sum(1 for c in right_hand_crystals if c.get('target') == child and c.get('method') == '洩') >= 3:
@@ -917,7 +922,7 @@ def recommend_crystals_with_vedic_safety(
         
         elif extreme_excess:
             # 🔥 單一極端過旺：洩+克各半名額
-            print(f">>> [POI v3.0] 🔥 極端過旺雙路徑：{extreme_excess} 需要洩+克雙路徑")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔥 極端過旺雙路徑：{extreme_excess} 需要洩+克雙路徑")
             
             # 分離洩和克的晶石
             xie_crystals = []  # 洩法晶石
@@ -960,9 +965,9 @@ def recommend_crystals_with_vedic_safety(
                 if is_tianzhu:
                     right_hand_tianzhu_count += 1
                     right_hand_elem_tianzhu[elem] = right_hand_elem_tianzhu.get(elem, 0) + 1
-                    print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
                 else:
-                    print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
             
             # 克法 3 顆
             for crystal in ke_crystals[:6]:
@@ -989,9 +994,9 @@ def recommend_crystals_with_vedic_safety(
                 if is_tianzhu:
                     right_hand_tianzhu_count += 1
                     right_hand_elem_tianzhu[elem] = right_hand_elem_tianzhu.get(elem, 0) + 1
-                    print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
                 else:
-                    print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
+                    if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
         
         else:
             # 一般模式：Tool Unlock
@@ -1002,7 +1007,7 @@ def recommend_crystals_with_vedic_safety(
                 else:
                     priority_drain_elements.append(elem)
             
-            print(f">>> [POI v3.0] 🔓 Tool Unlock：優先導流元素 = {priority_drain_elements[:2]}（左手正在補給）")
+            if DEBUG_MODE: print(f">>> [POI v3.0] 🔓 Tool Unlock：優先導流元素 = {priority_drain_elements[:2]}（左手正在補給）")
             
             right_hand_elem_count = {}
             right_hand_tianzhu_count = 0
@@ -1035,9 +1040,9 @@ def recommend_crystals_with_vedic_safety(
                         right_hand_tianzhu_count += 1
                         elem_tianzhu_count += 1
                         right_hand_elem_tianzhu[elem] = elem_tianzhu_count
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']}) 🔮天珠 {right_hand_tianzhu_count}/2")
                     else:
-                        print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
+                        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流 [{len(right_hand_crystals)}/6]：{crystal['name']} ({elem} {crystal['method']}→{crystal['target']})")
                     
                     if len(right_hand_crystals) >= 6:
                         break
@@ -1047,10 +1052,13 @@ def recommend_crystals_with_vedic_safety(
                 if len(right_hand_crystals) >= 6:
                     break
         
-        print(f">>> [POI v3.0] 右手導流組已建立：{len(right_hand_crystals)} 顆，元素分布：{right_hand_elem_count}")
+        if DEBUG_MODE: print(f">>> [POI v3.0] 右手導流組已建立：{len(right_hand_crystals)} 顆，元素分布：{right_hand_elem_count}")
         
-        # 合併到 synergy_set（保持向後兼容）
-        synergy_set = right_hand_crystals[:3] + left_hand_crystals[:3]
+        # 合併到 synergy_set（POI 模式：返回完整 12 顆，讓客人自由選擇）
+        # 前 6 顆：左手補給組
+        # 後 6 顆：右手導流組
+        synergy_set = left_hand_crystals[:6] + right_hand_crystals[:6]
+        if DEBUG_MODE: print(f">>> [POI v3.0] 最終推薦：左手 {len(left_hand_crystals[:6])} 顆 + 右手 {len(right_hand_crystals[:6])} 顆 = {len(synergy_set)} 顆")
         
     else:
         # ========== 一般模式：原有邏輯 ==========
@@ -1070,7 +1078,7 @@ def recommend_crystals_with_vedic_safety(
             _add_if_new(e)
         # minor（輕微）不處理
         
-        print(f">>> [Universal Arbitrator] Slot 2-3 優先元素順序: {priority_elements}")
+        if DEBUG_MODE: print(f">>> [Universal Arbitrator] Slot 2-3 優先元素順序: {priority_elements}")
         
         for slot_idx in range(1, 3):
             if len(synergy_set) >= 2:
@@ -1104,7 +1112,7 @@ def recommend_crystals_with_vedic_safety(
                 used_names.add(candidate['name'])
     
     summary = [(c['name'] + '(' + c['props']['element'] + '/' + c.get('role', 'support') + ')') for c in synergy_set]
-    print(f">>> [Universal Arbitrator] 最終套組: Primary={primary['name'] if primary else 'None'}, Synergy={summary}")
+    if DEBUG_MODE: print(f">>> [Universal Arbitrator] 最終套組: Primary={primary['name'] if primary else 'None'}, Synergy={summary}")
     
     # ========== 左右手判定函數（v3.1 - POI 協議整合）==========
     def _determine_wearing_hand(candidate: dict, lacking_tiers: dict, 
@@ -1189,6 +1197,7 @@ def recommend_crystals_with_vedic_safety(
             'element': primary['props']['element'],
             'vedic_planet': primary['props'].get('vedic_planet', 'N/A'),
             'energy': primary['props']['energy'],
+            'props': primary['props'],  # 加入完整 props 以便取得 energy_stars
             'score': primary['score'],
             'wearing_hand': primary_hand,
             'vedic_safety_analysis': _generate_vedic_analysis(primary, combustion_status, affliction_status),
@@ -1201,6 +1210,7 @@ def recommend_crystals_with_vedic_safety(
                 'name': c['name'],
                 'element': c['props']['element'],
                 'energy': c['props']['energy'],
+                'props': c['props'],  # 加入完整 props 以便取得 energy_stars
                 'reason': c['reason'],
                 'tone': c.get('tone', 'offensive'),
                 'wearing_hand': _determine_wearing_hand(
