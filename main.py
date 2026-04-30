@@ -42,6 +42,7 @@ class CalculationRequest(BaseModel):
 
 class CreateOrderRequest(BaseModel):
     wuxing: Dict[str, float]
+    customer_email: Optional[str] = None
 
 # ==========================================
 # 1. 首頁
@@ -98,7 +99,7 @@ async def calculate_energy(request: CalculationRequest):
 # 3. 建立訂單 + 藍新付款資料
 # ==========================================
 @app.post("/create-order")
-async def create_order(request: CreateOrderRequest):
+async def create_order(request: Request, body: CreateOrderRequest):
     merchant_id = os.getenv("NEWEBPAY_MERCHANT_ID")
     hash_key = os.getenv("NEWEBPAY_HASH_KEY")
     hash_iv = os.getenv("NEWEBPAY_HASH_IV")
@@ -107,13 +108,16 @@ async def create_order(request: CreateOrderRequest):
         return JSONResponse(status_code=500, content={"message": "伺服器金流變數尚未設定完成。"})
 
     order_no = f"CRYSTAL{int(time.time())}"
+    client_ip = request.client.host if request.client else None
 
     # 寫入 Supabase
     if supabase:
         supabase.table("orders").insert({
             "order_no": order_no,
-            "wuxing": request.wuxing,
-            "status": "pending"
+            "wuxing": body.wuxing,
+            "status": "pending",
+            "customer_email": body.customer_email,
+            "ip_address": client_ip
         }).execute()
 
     return_url = os.getenv("NEWEBPAY_RETURN_URL", "https://crystal-decision-tooling.netlify.app")
@@ -168,25 +172,36 @@ async def newebpay_notify(request: Request):
 
         status = trade_data.get("Status")
         order_no = trade_data.get("MerchantOrderNo")
+        trade_no = trade_data.get("TradeNo", "")           # 藍新交易序號
+        payment_method = trade_data.get("PaymentType", "") # 付款方式
 
-        if status == "SUCCESS" and order_no and supabase:
-            # 查詢原始五行資料
-            result = supabase.table("orders").select("wuxing").eq("order_no", order_no).single().execute()
-            if result.data:
-                wuxing = result.data["wuxing"]
-                # 產生完整報告
-                bazi_payload = {'wuxing_percentages': wuxing, 'xi_yong_shen': {}, 'is_strong': True}
-                report = recommend_crystals_with_vedic_safety(
-                    bazi_analysis=bazi_payload,
-                    vedic_chart={},
-                    hd_profile={"type": "Generator", "definition": "Single", "authority": "Sacral"},
-                    is_paid=True
-                )
-                # 更新訂單狀態
+        if order_no and supabase:
+            if status == "SUCCESS":
+                # 查詢原始五行資料
+                result = supabase.table("orders").select("wuxing").eq("order_no", order_no).single().execute()
+                if result.data:
+                    wuxing = result.data["wuxing"]
+                    bazi_payload = {'wuxing_percentages': wuxing, 'xi_yong_shen': {}, 'is_strong': True}
+                    report = recommend_crystals_with_vedic_safety(
+                        bazi_analysis=bazi_payload,
+                        vedic_chart={},
+                        hd_profile={"type": "Generator", "definition": "Single", "authority": "Sacral"},
+                        is_paid=True
+                    )
+                    # 更新訂單：付款成功，完整記錄藍新回傳
+                    supabase.table("orders").update({
+                        "status": "paid",
+                        "report": report,
+                        "paid_at": "now()",
+                        "trade_no": trade_no,
+                        "payment_method": payment_method,
+                        "notify_raw": dict(trade_data)  # 完整保留原始資料
+                    }).eq("order_no", order_no).execute()
+            else:
+                # 付款失敗：記錄失敗原因
                 supabase.table("orders").update({
-                    "status": "paid",
-                    "report": report,
-                    "paid_at": "now()"
+                    "status": "failed",
+                    "notify_raw": dict(trade_data)
                 }).eq("order_no", order_no).execute()
 
         return JSONResponse(content={"status": "ok"})
@@ -194,20 +209,27 @@ async def newebpay_notify(request: Request):
         return JSONResponse(content={"status": "error", "message": str(e)})
 
 # ==========================================
-# 5. 查詢訂單報告（前端付款後呼叫）
+# 5. 查詢訂單報告
 # ==========================================
 @app.get("/order/{order_no}")
 async def get_order(order_no: str):
     if not supabase:
         return JSONResponse(status_code=500, content={"message": "資料庫未設定"})
 
-    result = supabase.table("orders").select("status,report,wuxing").eq("order_no", order_no).single().execute()
+    result = supabase.table("orders").select("status,report,wuxing,trade_no,paid_at").eq("order_no", order_no).single().execute()
 
     if not result.data:
         return JSONResponse(status_code=404, content={"message": "訂單不存在"})
 
     order = result.data
+    if order["status"] == "failed":
+        return JSONResponse(status_code=402, content={"status": "failed", "message": "付款失敗，請重新嘗試"})
     if order["status"] != "paid":
         return JSONResponse(status_code=402, content={"status": order["status"], "message": "尚未付款完成"})
 
-    return {"status": "paid", "report": order["report"]}
+    return {
+        "status": "paid",
+        "trade_no": order.get("trade_no"),
+        "paid_at": order.get("paid_at"),
+        "report": order["report"]
+    }
