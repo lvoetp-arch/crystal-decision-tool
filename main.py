@@ -233,3 +233,69 @@ async def get_order(order_no: str):
         "paid_at": order.get("paid_at"),
         "report": order["report"]
     }
+
+
+# ==========================================
+# DEBUG：確認內部計算（上線前移除）
+# ==========================================
+@app.post("/debug/calc")
+async def debug_calc(request: CalculationRequest):
+    from crystal_database import CRYSTAL_PROPERTIES, analyze_element_balance
+    
+    wuxing = request.wuxing
+    excess_elements = [e for e, p in wuxing.items() if p > 35.0]
+    lacking_tiers = {}
+    for e, p in wuxing.items():
+        if p < 7.0: lacking_tiers[e] = 'critical'
+        elif p < 15.0: lacking_tiers[e] = 'lacking'
+        elif p < 25.0: lacking_tiers[e] = 'minor'
+    
+    WUXING_RELATIONS = {
+        '木': {'生': '火', '克': '土', '洩': '火', '被克': '金', '被生': '水'},
+        '火': {'生': '土', '克': '金', '洩': '土', '被克': '水', '被生': '木'},
+        '土': {'生': '金', '克': '水', '洩': '金', '被克': '木', '被生': '火'},
+        '金': {'生': '水', '克': '木', '洩': '水', '被克': '火', '被生': '土'},
+        '水': {'生': '木', '克': '火', '洩': '木', '被克': '土', '被生': '金'}
+    }
+    
+    # drain_pool keys
+    drain_pool_keys = set()
+    for excess_elem in excess_elements:
+        relations = WUXING_RELATIONS.get(excess_elem, {})
+        for method, drain_elem in [('洩', relations.get('洩')), ('克', relations.get('被克'))]:
+            if drain_elem and drain_elem not in excess_elements:
+                drain_pool_keys.add(drain_elem)
+    
+    survival_amnesty = {e for e, t in lacking_tiers.items() if t == 'critical'}
+    
+    # Veto-1
+    left_hand_veto = set()
+    for elem in drain_pool_keys:
+        if elem in survival_amnesty:
+            continue
+        left_hand_veto.add(f"{elem}(克制工具)")
+    
+    # 金系晶石分數
+    jin_crystals = {k: v for k, v in CRYSTAL_PROPERTIES.items() if v.get('element') == '金'}
+    jin_scores = {}
+    for name, props in list(jin_crystals.items())[:10]:
+        score = 0
+        if lacking_tiers.get('金') == 'critical': score += 50 + 80
+        for excess in excess_elements:
+            rel = WUXING_RELATIONS.get('金', {})
+            if rel.get('洩') == excess or rel.get('被克') == excess:
+                score += 40
+            if WUXING_RELATIONS.get('金', {}).get('生') == excess:
+                score -= 100
+        jin_scores[name] = score
+    
+    return {
+        "wuxing": wuxing,
+        "excess_elements": excess_elements,
+        "lacking_tiers": lacking_tiers,
+        "survival_amnesty": list(survival_amnesty),
+        "drain_pool_keys": list(drain_pool_keys),
+        "left_hand_veto": list(left_hand_veto),
+        "jin_sample_scores": jin_scores,
+        "jin_in_supply": '金' in [e for e, t in lacking_tiers.items() if t in ['critical','lacking']]
+    }
