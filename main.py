@@ -2,15 +2,16 @@ import os
 import time
 import urllib.parse
 import hashlib
+import json
 from typing import Dict, Optional
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
+from Crypto.Util.Padding import pad, unpad
+from supabase import create_client, Client
 
-# 引入核心邏輯引擎
 from weighted_energy_engine import recommend_crystals_with_vedic_safety
 
 app = FastAPI(title="阿卡西綜合命理系統 V3.0")
@@ -26,6 +27,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Supabase client
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_KEY) if SUPABASE_URL else None
+
 # --- Request Models ---
 class CalculationRequest(BaseModel):
     wuxing: Dict[str, float] = Field(..., example={"木": 10.0, "火": 5.0, "土": 5.0, "金": 10.0, "水": 70.0})
@@ -34,8 +40,11 @@ class CalculationRequest(BaseModel):
     hd_profile: Optional[Dict] = {"type": "Generator", "definition": "Single", "authority": "Sacral"}
     is_paid: bool = False
 
+class CreateOrderRequest(BaseModel):
+    wuxing: Dict[str, float]
+
 # ==========================================
-# 1. 首頁 API + 健康檢查
+# 1. 首頁
 # ==========================================
 @app.get("/", response_class=HTMLResponse)
 async def root():
@@ -46,7 +55,9 @@ async def root():
     <ul>
       <li><a href="/docs" style="color:#a78bfa">API 文件 (Swagger)</a></li>
       <li>POST /calculate — 核心命盤運算</li>
-      <li>POST /create-newebpay-payload — 藍新金流</li>
+      <li>POST /create-order — 建立訂單並取得藍新付款資料</li>
+      <li>POST /newebpay/notify — 藍新付款通知</li>
+      <li>GET /order/{order_no} — 查詢訂單報告</li>
     </ul>
     </body></html>
     """)
@@ -56,7 +67,7 @@ async def health():
     return {"status": "ok"}
 
 # ==========================================
-# 2. 核心運算 API (含免費版數據屏蔽)
+# 2. 核心運算 API
 # ==========================================
 @app.post("/calculate")
 async def calculate_energy(request: CalculationRequest):
@@ -65,14 +76,12 @@ async def calculate_energy(request: CalculationRequest):
         'xi_yong_shen': request.bazi_info.get('xi_yong_shen', {}) if request.bazi_info else {},
         'is_strong': True
     }
-    
     raw_result = recommend_crystals_with_vedic_safety(
         bazi_analysis=bazi_payload,
         vedic_chart=request.vedic_chart or {},
         hd_profile=request.hd_profile,
         is_paid=request.is_paid
     )
-
     if not request.is_paid:
         return {
             "poi_mode": raw_result.get("poi_mode", False),
@@ -86,45 +95,119 @@ async def calculate_energy(request: CalculationRequest):
     return raw_result
 
 # ==========================================
-# 3. 藍新金流加密 API (正確的 AES 加密與環境變數抓取)
+# 3. 建立訂單 + 藍新付款資料
 # ==========================================
-@app.post("/create-newebpay-payload")
-async def create_newebpay_payload():
-    # 這裡括號內只能放變數名稱，真實密碼是在 Railway 後台填寫！
+@app.post("/create-order")
+async def create_order(request: CreateOrderRequest):
     merchant_id = os.getenv("NEWEBPAY_MERCHANT_ID")
     hash_key = os.getenv("NEWEBPAY_HASH_KEY")
     hash_iv = os.getenv("NEWEBPAY_HASH_IV")
-    
+
     if not all([merchant_id, hash_key, hash_iv]):
         return JSONResponse(status_code=500, content={"message": "伺服器金流變數尚未設定完成。"})
+
+    order_no = f"CRYSTAL{int(time.time())}"
+
+    # 寫入 Supabase
+    if supabase:
+        supabase.table("orders").insert({
+            "order_no": order_no,
+            "wuxing": request.wuxing,
+            "status": "pending"
+        }).execute()
+
+    return_url = os.getenv("NEWEBPAY_RETURN_URL", "https://crystal-decision-tooling.netlify.app")
+    notify_url = os.getenv("NEWEBPAY_NOTIFY_URL", "https://web-production-611ea8.up.railway.app/newebpay/notify")
 
     trade_info_dict = {
         "MerchantID": merchant_id,
         "RespondType": "JSON",
         "TimeStamp": str(int(time.time())),
         "Version": "2.0",
-        "MerchantOrderNo": f"CRYSTAL{int(time.time())}",
+        "MerchantOrderNo": order_no,
         "Amt": 99,
-        "ItemDesc": "極簡五行晶石詳細分析報告 V3.0",
-        "ReturnURL": os.getenv("NEWEBPAY_RETURN_URL", "https://your-domain.railway.app/"),
-        "NotifyURL": os.getenv("NEWEBPAY_NOTIFY_URL", "https://your-domain.railway.app/newebpay/notify"),
+        "ItemDesc": "阿卡西晶石能量完整報告",
+        "ReturnURL": f"{return_url}?order={order_no}",
+        "NotifyURL": notify_url,
         "LoginType": 0,
         "CREDIT": 1,
     }
 
-    # 正確的 AES 加密邏輯
     url_encoded_str = urllib.parse.urlencode(trade_info_dict)
     cipher = AES.new(hash_key.encode('utf-8'), AES.MODE_CBC, hash_iv.encode('utf-8'))
     encrypted_bytes = cipher.encrypt(pad(url_encoded_str.encode('utf-8'), AES.block_size))
     trade_info = encrypted_bytes.hex()
-    
-    # SHA256 雜湊
+
     hash_raw = f"HashKey={hash_key}&{trade_info}&HashIV={hash_iv}"
     trade_sha = hashlib.sha256(hash_raw.encode('utf-8')).hexdigest().upper()
-    
+
     return {
+        "order_no": order_no,
         "MerchantID": merchant_id,
         "TradeInfo": trade_info,
         "TradeSha": trade_sha,
         "Version": "2.0"
     }
+
+# ==========================================
+# 4. 藍新付款通知（NotifyURL）
+# ==========================================
+@app.post("/newebpay/notify")
+async def newebpay_notify(request: Request):
+    try:
+        form_data = await request.form()
+        trade_info_hex = form_data.get("TradeInfo", "")
+        hash_key = os.getenv("NEWEBPAY_HASH_KEY")
+        hash_iv = os.getenv("NEWEBPAY_HASH_IV")
+
+        # AES 解密
+        encrypted_bytes = bytes.fromhex(trade_info_hex)
+        cipher = AES.new(hash_key.encode('utf-8'), AES.MODE_CBC, hash_iv.encode('utf-8'))
+        decrypted = unpad(cipher.decrypt(encrypted_bytes), AES.block_size).decode('utf-8')
+        trade_data = dict(urllib.parse.parse_qsl(decrypted))
+
+        status = trade_data.get("Status")
+        order_no = trade_data.get("MerchantOrderNo")
+
+        if status == "SUCCESS" and order_no and supabase:
+            # 查詢原始五行資料
+            result = supabase.table("orders").select("wuxing").eq("order_no", order_no).single().execute()
+            if result.data:
+                wuxing = result.data["wuxing"]
+                # 產生完整報告
+                bazi_payload = {'wuxing_percentages': wuxing, 'xi_yong_shen': {}, 'is_strong': True}
+                report = recommend_crystals_with_vedic_safety(
+                    bazi_analysis=bazi_payload,
+                    vedic_chart={},
+                    hd_profile={"type": "Generator", "definition": "Single", "authority": "Sacral"},
+                    is_paid=True
+                )
+                # 更新訂單狀態
+                supabase.table("orders").update({
+                    "status": "paid",
+                    "report": report,
+                    "paid_at": "now()"
+                }).eq("order_no", order_no).execute()
+
+        return JSONResponse(content={"status": "ok"})
+    except Exception as e:
+        return JSONResponse(content={"status": "error", "message": str(e)})
+
+# ==========================================
+# 5. 查詢訂單報告（前端付款後呼叫）
+# ==========================================
+@app.get("/order/{order_no}")
+async def get_order(order_no: str):
+    if not supabase:
+        return JSONResponse(status_code=500, content={"message": "資料庫未設定"})
+
+    result = supabase.table("orders").select("status,report,wuxing").eq("order_no", order_no).single().execute()
+
+    if not result.data:
+        return JSONResponse(status_code=404, content={"message": "訂單不存在"})
+
+    order = result.data
+    if order["status"] != "paid":
+        return JSONResponse(status_code=402, content={"status": order["status"], "message": "尚未付款完成"})
+
+    return {"status": "paid", "report": order["report"]}
