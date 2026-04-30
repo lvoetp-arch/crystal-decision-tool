@@ -299,3 +299,69 @@ async def debug_calc(request: CalculationRequest):
         "jin_sample_scores": jin_scores,
         "jin_in_supply": '金' in [e for e, t in lacking_tiers.items() if t in ['critical','lacking']]
     }
+
+
+@app.post("/debug/safe_candidates")
+async def debug_safe_candidates(request: CalculationRequest):
+    from crystal_database import CRYSTAL_PROPERTIES, analyze_element_balance
+    wuxing = request.wuxing
+    excess_elements = [e for e, p in wuxing.items() if p > 35.0]
+    lacking_tiers = {}
+    for e, p in wuxing.items():
+        if p < 7.0: lacking_tiers[e] = 'critical'
+        elif p < 15.0: lacking_tiers[e] = 'lacking'
+        elif p < 25.0: lacking_tiers[e] = 'minor'
+
+    WUXING_RELATIONS = {
+        '木': {'生': '火', '克': '土', '洩': '火', '被克': '金', '被生': '水'},
+        '火': {'生': '土', '克': '金', '洩': '土', '被克': '水', '被生': '木'},
+        '土': {'生': '金', '克': '水', '洩': '金', '被克': '木', '被生': '火'},
+        '金': {'生': '水', '克': '木', '洩': '水', '被克': '火', '被生': '土'},
+        '水': {'生': '木', '克': '火', '洩': '木', '被克': '土', '被生': '金'}
+    }
+
+    jin_in_safe = []
+    jin_blocked = []
+    for crystal_name, props in CRYSTAL_PROPERTIES.items():
+        if props.get('element') != '金':
+            continue
+        score = 0
+        blocked_reason = []
+        # 過旺直接排除
+        if '金' in excess_elements:
+            jin_blocked.append({"name": crystal_name, "reason": "金本身過旺"})
+            continue
+        # 副作用阻斷
+        for excess_elem in excess_elements:
+            if WUXING_RELATIONS.get('金', {}).get('生') == excess_elem:
+                score -= 100
+                blocked_reason.append(f"金生{excess_elem}(過旺)，副作用阻斷-100")
+        # 缺失加分
+        tier = lacking_tiers.get('金')
+        if tier == 'critical':
+            score += 50 + 80  # critical + 4星加成基準
+        elif tier == 'lacking':
+            score += 30
+        # 導流加分
+        for excess_elem in excess_elements:
+            rel = WUXING_RELATIONS.get(excess_elem, {})
+            if '金' == rel.get('洩'):
+                score += 35
+            if '金' == rel.get('被克'):
+                score += 40
+
+        if score > 0:
+            jin_in_safe.append({"name": crystal_name, "score": score})
+        else:
+            jin_blocked.append({"name": crystal_name, "score": score, "reason": "; ".join(blocked_reason) or "score<=0"})
+
+    return {
+        "jin_in_safe_count": len(jin_in_safe),
+        "jin_blocked_count": len(jin_blocked),
+        "jin_in_safe_sample": jin_in_safe[:5],
+        "jin_blocked_sample": jin_blocked[:5],
+        "金_relations": WUXING_RELATIONS.get('金'),
+        "excess_elements": excess_elements,
+        "金生X": WUXING_RELATIONS.get('金', {}).get('生'),
+        "金生X_is_excess": WUXING_RELATIONS.get('金', {}).get('生') in excess_elements
+    }
