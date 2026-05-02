@@ -611,9 +611,7 @@ def recommend_crystals_with_vedic_safety(
     right_hand_crystals = []  # 右手導流組
     left_hand_crystals = []   # 左手補給組
     synergy_set = []
-    # 左右手各自獨立的 used_names，避免互相搶晶石
-    used_names_left = {primary['name']} if primary else set()
-    used_names_right = {primary['name']} if primary else set()
+    used_names = {primary['name']} if primary else set()
     
     if POI_MODE:
         if DEBUG_MODE: print(f">>> [🚨 POI Protocol] 啟動分組推薦系統 v3.0")
@@ -689,7 +687,7 @@ def recommend_crystals_with_vedic_safety(
         left_hand_elem_tianzhu = {}  # 每個元素的天珠數量 {elem: count}
         
         # 計算 critical 元素的公平配額
-        critical_quota = 3  # 每個 critical 元素最多 3 顆（雙缺時左手補滿 6 顆）
+        critical_quota = 2  # 每個 critical 元素最多 2 顆
         if critical_elements:
             total_critical_slots = min(left_hand_max_slots, len(critical_elements) * critical_quota)
             if DEBUG_MODE: print(f">>> [POI v3.0] Critical 元素配額：{len(critical_elements)} 個元素 × {critical_quota} 顆 = {total_critical_slots} 顆")
@@ -714,7 +712,7 @@ def recommend_crystals_with_vedic_safety(
             # 找該元素的晶石候選（優先選擇非天珠）
             elem_candidates = [c for c in safe_candidates 
                              if c['props']['element'] == elem 
-                             and c['name'] not in used_names_left]
+                             and c['name'] not in used_names]
             
             # 🔥 天珠配額控制
             # 規則1：單手最多 2 顆天珠
@@ -738,7 +736,7 @@ def recommend_crystals_with_vedic_safety(
                 selected_crystal['hand'] = 'left'
                 selected_crystal['hand_reason'] = f"POI 補給：{elem} {tier} ({pct:.1f}%)"
                 left_hand_crystals.append(selected_crystal)
-                used_names_left.add(selected_crystal['name'])
+                used_names.add(selected_crystal['name'])
                 left_hand_elements_used[elem] = left_hand_elements_used.get(elem, 0) + 1
                 
                 if is_tianzhu:
@@ -748,16 +746,15 @@ def recommend_crystals_with_vedic_safety(
                 else:
                     if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota})")
             else:
-                if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選")
-                round_robin_index += 1
-                if round_robin_index > len(critical_elements) * (critical_quota + 2):
-                    break
+                if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選（天珠配額已滿或無候選）")
+                # 從清單移除無法補給的元素
+                critical_elements.remove((elem, tier, pct))
                 continue
             
             round_robin_index += 1
             
             # 防止無限迴圈
-            if round_robin_index > len(critical_elements) * (critical_quota + 2):
+            if round_robin_index > len(critical_elements) * 10:
                 break
         
         # 🔥 Phase 2：如果還有空位，補給 lacking 元素（焦土政策時跳過）
@@ -785,7 +782,7 @@ def recommend_crystals_with_vedic_safety(
                 
                 elem_candidates = [c for c in safe_candidates 
                                  if c['props']['element'] == elem 
-                                 and c['name'] not in used_names_left]
+                                 and c['name'] not in used_names]
                 
                 # 🔥 天珠配額控制
                 selected_crystal = None
@@ -806,7 +803,7 @@ def recommend_crystals_with_vedic_safety(
                     selected_crystal['hand'] = 'left'
                     selected_crystal['hand_reason'] = f"POI 補給：{elem} {tier} ({pct:.1f}%)"
                     left_hand_crystals.append(selected_crystal)
-                    used_names_left.add(selected_crystal['name'])
+                    used_names.add(selected_crystal['name'])
                     left_hand_elements_used[elem] = left_hand_elements_used.get(elem, 0) + 1
                     
                     if is_tianzhu:
@@ -823,8 +820,6 @@ def recommend_crystals_with_vedic_safety(
                 if round_robin_index > len(lacking_elements) * 10:
                     break
         
-        # 合併左右手已用晶石，供協同組使用
-        used_names = used_names_left | used_names_right
         if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給組已建立：{len(left_hand_crystals)} 顆，元素分布：{dict((e, sum(1 for c in left_hand_crystals if c['props']['element'] == e)) for e in left_hand_elements_used)}")
         
         # ========== Step 3：右手導流組（Tool Unlock + 極端過旺雙路徑）==========
@@ -856,7 +851,7 @@ def recommend_crystals_with_vedic_safety(
                 for crystal in mother_ke_crystals[:6]:
                     if len(right_hand_crystals) >= 6:
                         break
-                    if crystal['name'] in used_names_right:
+                    if crystal['name'] in used_names:
                         continue
                     
                     elem = crystal['props']['element']
@@ -871,7 +866,7 @@ def recommend_crystals_with_vedic_safety(
                     crystal['hand'] = 'right'
                     crystal['hand_reason'] = f"POI 導流：{crystal['method']}制{crystal['target']}（連環過旺-母）"
                     right_hand_crystals.append(crystal)
-                    used_names_right.add(crystal['name'])
+                    used_names.add(crystal['name'])
                     right_hand_elem_count[elem] = right_hand_elem_count.get(elem, 0) + 1
                     
                     if is_tianzhu:
@@ -896,7 +891,7 @@ def recommend_crystals_with_vedic_safety(
                 for crystal in child_xie_crystals[:6]:
                     if len(right_hand_crystals) >= 6:
                         break
-                    if crystal['name'] in used_names_right:
+                    if crystal['name'] in used_names:
                         continue
                     
                     elem = crystal['props']['element']
@@ -911,7 +906,7 @@ def recommend_crystals_with_vedic_safety(
                     crystal['hand'] = 'right'
                     crystal['hand_reason'] = f"POI 導流：{crystal['method']}制{crystal['target']}（連環過旺-子）"
                     right_hand_crystals.append(crystal)
-                    used_names_right.add(crystal['name'])
+                    used_names.add(crystal['name'])
                     right_hand_elem_count[elem] = right_hand_elem_count.get(elem, 0) + 1
                     
                     if is_tianzhu:
@@ -949,7 +944,7 @@ def recommend_crystals_with_vedic_safety(
             for crystal in xie_crystals[:6]:  # 最多 6 顆備選
                 if len(right_hand_crystals) >= 3:
                     break
-                if crystal['name'] in used_names_right:
+                if crystal['name'] in used_names:
                     continue
                 
                 elem = crystal['props']['element']
@@ -964,7 +959,7 @@ def recommend_crystals_with_vedic_safety(
                 crystal['hand'] = 'right'
                 crystal['hand_reason'] = f"POI 導流：{crystal['method']}制{crystal['target']}"
                 right_hand_crystals.append(crystal)
-                used_names_right.add(crystal['name'])
+                used_names.add(crystal['name'])
                 right_hand_elem_count[elem] = right_hand_elem_count.get(elem, 0) + 1
                 
                 if is_tianzhu:
@@ -978,7 +973,7 @@ def recommend_crystals_with_vedic_safety(
             for crystal in ke_crystals[:6]:
                 if len(right_hand_crystals) >= 6:
                     break
-                if crystal['name'] in used_names_right:
+                if crystal['name'] in used_names:
                     continue
                 
                 elem = crystal['props']['element']
@@ -993,7 +988,7 @@ def recommend_crystals_with_vedic_safety(
                 crystal['hand'] = 'right'
                 crystal['hand_reason'] = f"POI 導流：{crystal['method']}制{crystal['target']}"
                 right_hand_crystals.append(crystal)
-                used_names_right.add(crystal['name'])
+                used_names.add(crystal['name'])
                 right_hand_elem_count[elem] = right_hand_elem_count.get(elem, 0) + 1
                 
                 if is_tianzhu:
@@ -1023,7 +1018,7 @@ def recommend_crystals_with_vedic_safety(
                 elem_tianzhu_count = 0
                 
                 for crystal in drain_pool[elem]:
-                    if crystal['name'] in used_names_right:
+                    if crystal['name'] in used_names:
                         continue
                     if count >= 3:
                         break
@@ -1038,7 +1033,7 @@ def recommend_crystals_with_vedic_safety(
                     crystal['hand'] = 'right'
                     crystal['hand_reason'] = f"POI 導流：{crystal['method']}制{crystal['target']}"
                     right_hand_crystals.append(crystal)
-                    used_names_right.add(crystal['name'])
+                    used_names.add(crystal['name'])
                     count += 1
                     
                     if is_tianzhu:
@@ -1094,7 +1089,7 @@ def recommend_crystals_with_vedic_safety(
                     continue
                 
                 if DRAIN_MODE and target_elem in drain_pool:
-                    slot_result = _fill_slot(slot_idx, drain_pool[target_elem], used_names_right, 'drain')
+                    slot_result = _fill_slot(slot_idx, drain_pool[target_elem], used_names, 'drain')
                     if slot_result:
                         synergy_set.append(slot_result['primary'])
                         break
