@@ -750,7 +750,7 @@ def recommend_crystals_with_vedic_safety(
             else:
                 if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選（天珠配額已滿或無候選）")
                 # 從清單移除無法補給的元素
-                critical_elements.remove((elem, tier, pct))
+                pass  # 這輪找不到候選，跳過但保留在清單
                 continue
             
             round_robin_index += 1
