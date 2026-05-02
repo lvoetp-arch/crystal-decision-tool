@@ -748,15 +748,16 @@ def recommend_crystals_with_vedic_safety(
                 else:
                     if DEBUG_MODE: print(f">>> [POI v3.0] 左手補給 [{len(left_hand_crystals)}/6]：{selected_crystal['name']} ({elem} {left_hand_elements_used[elem]}/{critical_quota})")
             else:
-                if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選（天珠配額已滿或無候選）")
-                # 從清單移除無法補給的元素
-                pass  # 這輪找不到候選，跳過但保留在清單
+                if DEBUG_MODE: print(f">>> [POI v3.0] ⚠️  {elem} 沒有可用的晶石候選")
+                round_robin_index += 1
+                if round_robin_index > len(critical_elements) * (critical_quota + 2):
+                    break
                 continue
             
             round_robin_index += 1
             
             # 防止無限迴圈
-            if round_robin_index > len(critical_elements) * 10:
+            if round_robin_index > len(critical_elements) * (critical_quota + 2):
                 break
         
         # 🔥 Phase 2：如果還有空位，補給 lacking 元素（焦土政策時跳過）
